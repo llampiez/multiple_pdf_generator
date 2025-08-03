@@ -1,5 +1,8 @@
 import csv
 import os
+import uuid
+import json
+from datetime import datetime
 from PIL import Image
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import letter, A4
@@ -7,8 +10,9 @@ from reportlab.lib.utils import ImageReader
 import io
 
 def read_data_file(filename):
-    """Lee el archivo data.txt y retorna los datos procesados"""
+    """Reads data.txt file and returns processed data"""
     pdf_groups = {}
+    current_group = None
     
     with open(filename, 'r', encoding='utf-8') as file:
         reader = csv.DictReader(file)
@@ -19,10 +23,10 @@ def read_data_file(filename):
             number = row['number']
             type_val = row['type']
             
-            # Solo procesar filas que tienen fecha, número y tipo (no NULL)
+            # If row has valid data (not NULL), start a new group
             if date != 'NULL' and number != 'NULL' and type_val != 'NULL':
-                # Crear clave única para el PDF
-                pdf_key = f"{date}_{number}_{type_val[0]}"  # type_val[0] toma la primera letra del tipo
+                # Create unique key for PDF
+                pdf_key = f"{date}_{number}_{type_val[0]}"  # type_val[0] takes the first letter of the type
                 
                 if pdf_key not in pdf_groups:
                     pdf_groups[pdf_key] = {
@@ -32,128 +36,151 @@ def read_data_file(filename):
                         'images': []
                     }
                 
-                # Agregar imagen a la lista
-                pdf_groups[pdf_key]['images'].append(img_name)
+                current_group = pdf_key
+                # Add image to the current group
+                pdf_groups[current_group]['images'].append(img_name)
+            
+            # If row has NULL data, add image to current group (if exists)
+            elif current_group is not None:
+                pdf_groups[current_group]['images'].append(img_name)
     
     return pdf_groups
 
-def get_sequential_images(start_img, count):
-    """Obtiene una secuencia de imágenes a partir de una imagen inicial"""
-    images = []
-    
-    # Extraer el número base de la imagen inicial
-    # Ejemplo: IMG_0056_2 -> base: 0056, suffix: 2
-    base_name = start_img.split('_')[1]  # 0056
-    suffix = start_img.split('_')[2]     # 2
-    
-    current_base = int(base_name)
-    current_suffix = int(suffix)
-    
-    for i in range(count):
-        # Generar nombre de imagen
-        img_name = f"IMG_{current_base:04d}_{current_suffix}"
-        
-        # Verificar si la imagen existe
-        img_path = os.path.join('images', f"{img_name}.jpg")
-        if os.path.exists(img_path):
-            images.append(img_name)
-        
-        # Incrementar contador
-        current_suffix += 1
-        if current_suffix > 2:  # Resetear a 1 y incrementar base
-            current_suffix = 1
-            current_base += 1
-    
-    return images
+
 
 def create_pdf(pdf_info, output_dir):
-    """Crea un PDF con las imágenes especificadas"""
+    """Creates a PDF with the specified images"""
     date = pdf_info['date']
     number = pdf_info['number']
     type_val = pdf_info['type']
     
-    # Crear nombre del archivo PDF
-    pdf_filename = f"{date}_{number}_{type_val[0]}.pdf"
+    # Use the UUID that was already generated
+    pdf_uuid = pdf_info['pdf_uuid']
+    
+    # Create PDF filename with UUID
+    pdf_filename = f"{pdf_uuid}.pdf"
     pdf_path = os.path.join(output_dir, pdf_filename)
     
-    # Obtener imágenes secuenciales
-    start_image = pdf_info['images'][0]  # Primera imagen del grupo
-    all_images = get_sequential_images(start_image, 8)  # Obtener 8 imágenes secuenciales
+    # Show processing message with PDF filename
+    print(f"Processing: {pdf_filename}")
     
-    # Crear PDF
+    # Use images directly from data.txt
+    all_images = pdf_info['images']  # Use images in the order they appear in data.txt
+    
+    # Create PDF
     c = canvas.Canvas(pdf_path, pagesize=A4)
     page_width, page_height = A4
     
     for i, img_name in enumerate(all_images):
-        img_path = os.path.join('images', f"{img_name}.jpg")
+        img_path = os.path.join('image-files', f"{img_name}.jpg")
         
         if os.path.exists(img_path):
-            # Abrir imagen
+            # Open image
             img = Image.open(img_path)
             
-            # Calcular dimensiones para ajustar a la página
+            # Calculate dimensions to fit the full page
             img_width, img_height = img.size
             aspect_ratio = img_width / img_height
             
-            # Ajustar imagen a la página (con margen)
-            margin = 50
-            max_width = page_width - 2 * margin
-            max_height = page_height - 2 * margin
+            # Adjust image to occupy the entire page without borders
+            if aspect_ratio > 1:  # Horizontal image
+                # Image is wider than tall, adjust to page width
+                display_width = page_width
+                display_height = page_width / aspect_ratio
+                x = 0
+                y = (page_height - display_height) / 2
+            else:  # Vertical image
+                # Image is taller than wide, adjust to page height
+                display_height = page_height
+                display_width = page_height * aspect_ratio
+                x = (page_width - display_width) / 2
+                y = 0
             
-            if aspect_ratio > 1:  # Imagen horizontal
-                display_width = max_width
-                display_height = max_width / aspect_ratio
-            else:  # Imagen vertical
-                display_height = max_height
-                display_width = max_height * aspect_ratio
-            
-            # Centrar imagen en la página
-            x = (page_width - display_width) / 2
-            y = (page_height - display_height) / 2
-            
-            # Dibujar imagen
+            # Draw image
             c.drawImage(img_path, x, y, width=display_width, height=display_height)
             
-            # Agregar nueva página si no es la última imagen
+            # Add new page if not the last image
             if i < len(all_images) - 1:
                 c.showPage()
     
     c.save()
-    print(f"PDF creado: {pdf_path}")
+    print(f"PDF created: {pdf_path}")
+    
+    return pdf_info
+
+def generate_index_json(pdf_groups):
+    """Generates index.json file with information from all PDFs"""
+    index_data = []
+    current_time = datetime.utcnow().isoformat() + "Z"
+    
+    for pdf_key, pdf_info in pdf_groups.items():
+        # Generate unique UUID for object
+        object_uuid = str(uuid.uuid4())
+        
+        # Create object for index.json
+        index_object = {
+            "uuid": object_uuid,
+            "jurisdiction": "Venezuela",
+            "type": pdf_info['type'],
+            "publicationDate": pdf_info['date'],  # Already in ISO format
+            "gazetteNumber": int(pdf_info['number']),
+            "fileUrl": f"https://venley.blob.core.windows.net/gazettes/{pdf_info['pdf_uuid']}.pdf",
+            "createdAt": current_time,
+            "updatedAt": current_time
+        }
+        
+        index_data.append(index_object)
+    
+    # Save index.json in root directory
+    index_path = 'index.json'
+    with open(index_path, 'w', encoding='utf-8') as f:
+        json.dump(index_data, f, indent=2, ensure_ascii=False)
+    
+    print(f"index.json file created: {index_path}")
 
 def main():
-    """Función principal"""
+    """Main function"""
     data_file = 'data.txt'
     output_dir = 'pdf-files'
     
-    # Verificar que el archivo de datos existe
+    # Check if data file exists
     if not os.path.exists(data_file):
-        print(f"Error: No se encontró el archivo {data_file}")
+        print(f"Error: Data file {data_file} not found")
         return
     
-    # Verificar que la carpeta de imágenes existe
-    if not os.path.exists('images'):
-        print("Error: No se encontró la carpeta 'images'")
+    # Check if images folder exists
+    if not os.path.exists('image-files'):
+        print("Error: 'image-files' folder not found")
         return
     
-    # Crear carpeta de salida si no existe
+    # Create output folder if it doesn't exist
     os.makedirs(output_dir, exist_ok=True)
     
-    # Leer y procesar datos
-    print("Leyendo archivo de datos...")
+    # Read and process data
+    print("Reading data file...")
     pdf_groups = read_data_file(data_file)
     
     if not pdf_groups:
-        print("No se encontraron datos válidos para procesar")
+        print("No valid data found to process")
         return
     
-    # Crear PDFs
-    print("Generando PDFs...")
+    # Create PDFs
+    print("Generating PDFs...")
     for pdf_key, pdf_info in pdf_groups.items():
-        print(f"Procesando: {pdf_key}")
-        create_pdf(pdf_info, output_dir)
+        # Generate UUID for this PDF
+        pdf_uuid = str(uuid.uuid4())
+        pdf_filename = f"{pdf_uuid}.pdf"
+        
+        # Add UUID to pdf_info before creating PDF
+        pdf_info['pdf_uuid'] = pdf_uuid
+        updated_pdf_info = create_pdf(pdf_info, output_dir)
+        pdf_groups[pdf_key] = updated_pdf_info
     
-    print("¡Proceso completado!")
+    # Generate index.json
+    print("Generating index.json...")
+    generate_index_json(pdf_groups)
+    
+    print("Process completed!")
 
 if __name__ == "__main__":
     main() 
