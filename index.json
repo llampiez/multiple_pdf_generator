@@ -1,22 +1,22 @@
 [
   {
-    "uuid": "2d8ce928-ca1a-4f37-a094-c4eb25f07324",
+    "uuid": "f3222039-a359-4014-8fc1-62f7c7b6a857",
     "jurisdiction": "Venezuela",
     "type": "ordinary",
     "publicationDate": "1948-11-01T00:00:00:000Z",
     "gazetteNumber": 22758,
-    "fileUrl": "https://venley.blob.core.windows.net/gazettes/572d0407-e286-4b5c-b03c-4f373487b820.pdf",
-    "createdAt": "2025-08-03T22:11:37.433794Z",
-    "updatedAt": "2025-08-03T22:11:37.433794Z"
+    "fileUrl": "https://venley.blob.core.windows.net/gazettes/43babbc7-9291-4f3c-96e5-6e2af5f357ca.pdf",
+    "createdAt": "2025-08-03T22:23:13.980951Z",
+    "updatedAt": "2025-08-03T22:23:13.980951Z"
   },
   {
-    "uuid": "f942691f-d4b2-4967-8a24-88caa497c8f8",
+    "uuid": "fca5fb14-dc93-4719-a4ce-9421935646ee",
     "jurisdiction": "Venezuela",
     "type": "ordinary",
     "publicationDate": "1948-11-02T00:00:00:000Z",
     "gazetteNumber": 22759,
-    "fileUrl": "https://venley.blob.core.windows.net/gazettes/1a6fd7ef-bc76-4a24-88b3-c76d16feb864.pdf",
-    "createdAt": "2025-08-03T22:11:37.433794Z",
-    "updatedAt": "2025-08-03T22:11:37.433794Z"
+    "fileUrl": "https://venley.blob.core.windows.net/gazettes/47f7e77f-b596-4238-b3e9-b8970545e298.pdf",
+    "createdAt": "2025-08-03T22:23:13.980951Z",
+    "updatedAt": "2025-08-03T22:23:13.980951Z"
   }
 ]
